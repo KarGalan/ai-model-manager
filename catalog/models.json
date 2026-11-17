@@ -1,0 +1,11 @@
+{
+  "models": [
+    {
+      "id": "qwen-test",
+      "name": "Qwen Test Model",
+      "task": "text-generation",
+      "runtime": "llama.cpp",
+      "status": "not_installed"
+    }
+  ]
+}
