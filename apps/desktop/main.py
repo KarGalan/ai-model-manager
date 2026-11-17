@@ -1,30 +1,45 @@
+from core.model_manager import get_models, get_model_status
 
-from core.model_manager import get_models
+
+def list_models():
+    models = get_models()
+
+    print("\nAvailable models:")
+
+    for model in models:
+        status = get_model_status(model)
+
+        print(f"\nName: {model['name']}")
+        print(f"ID: {model['id']}")
+        print(f"Status: {status}")
 
 
-while True:
-    print("AI Model Manager")
+def main():
+    while True:
+        print("\nAI Model Manager")
+        print("1. List models")
+        print("2. Install model")
+        print("3. Run model")
+        print("4. Exit")
 
-    print("1. List models")
-    print("2. Install model")
-    print("3. Run model")
-    print("4. Exit")
+        choice = input("\nChoose option: ")
 
-    choice = input("Choose option: ")
+        if choice == "1":
+            list_models()
 
-    if choice == "1":
-        models = get_models()
-        print("\n Available models: \n")
-        for model in models:
-            print(f" - {model['name']} \n")
-            
-    elif choice == "2":
-        print("\n Installation is not ready yet\n")
-    elif choice == "3":
-        print("\n Model runtime is not ready yet\n")
-    elif choice == "4":
-        print("\nGoodbye!\n")
-        break
-    else:
-        print("Invalid option\n")
-        
+        elif choice == "2":
+            print("\nInstallation is not ready yet")
+
+        elif choice == "3":
+            print("\nRuntime is not ready yet")
+
+        elif choice == "4":
+            print("\nGoodbye!")
+            break
+
+        else:
+            print("Invalid option")
+
+
+if __name__ == "__main__":
+    main()
