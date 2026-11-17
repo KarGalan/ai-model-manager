@@ -1,4 +1,4 @@
-#инфо о моделях
+
 import json
 from . import CATALOG_PATH, MODELS_DIR
 
@@ -11,16 +11,20 @@ def get_models():
 
 
 def get_model_path(model):
-    model_id = model["id"]
-    filename = model["file"]
-
-    return MODELS_DIR / model_id / filename
+    return MODELS_DIR / model["id"] / model["file"]
 
 
 def get_model_status(model):
-    model_path = get_model_path(model)
+    path = get_model_path(model)
 
-    if model_path.is_file() and model_path.stat().st_size > 0:
-        return "Installed"
+    if not path.is_file():
+        return "Not installed"
+
+    if path.stat().st_size < 1_000_000:
+        return "Not installed"
+
+    with path.open("rb") as file:
+        if file.read(4) == b"GGUF":
+            return "Installed"
 
     return "Not installed"

@@ -1,11 +1,13 @@
+
 {
   "models": [
     {
-      "id": "qwen-test",
-      "name": "Qwen Test Model",
+      "id": "qwen2.5-0.5b",
+      "name": "Qwen2.5 0.5B Instruct",
       "task": "text-generation",
       "runtime": "llama.cpp",
-      "status": "not_installed"
+      "repository": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+      "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf"
     }
   ]
 }
