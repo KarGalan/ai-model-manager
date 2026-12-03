@@ -8,12 +8,15 @@ import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-from . import ROOT_DIR
 from .model_manager import get_model_path, get_model_status
+from .hardware_detector import get_hardware_info
 from .runtime_installer import install_runtime
 
+from .gpu_runtime_installer import (
+    select_backend,
+    install_gpu_runtime
+)
 
-RUNTIME_DIR = ROOT_DIR / "runtimes" / "llama.cpp"
 
 HOST = "127.0.0.1"
 PORT = 8080
@@ -23,51 +26,107 @@ BASE_URL = f"http://{HOST}:{PORT}"
 class RuntimeManager:
     def __init__(self):
         self.process = None
+        self.backend = None
+        self.log_path = None
 
     def start(self, model):
+        if self.process is not None:
+            raise RuntimeError("Runtime is already managed")
+
         if get_model_status(model) != "Installed":
             raise RuntimeError("Model is not installed")
-
-        # Auto-install runtime if havent
-        server_path = install_runtime()
 
         with socket.socket() as sock:
             if sock.connect_ex((HOST, PORT)) == 0:
                 raise RuntimeError("Port 8080 is already in use")
 
+        hardware = get_hardware_info()
+
+        preferred = select_backend(hardware)
+
+        print(f"Preferred backend: {preferred}")
+
+        backends = (
+            [preferred, "cpu"]
+            if preferred != "cpu"
+            else ["cpu"]
+        )
+
+        for backend in backends:
+            try:
+                if backend == "cpu":
+                    server_path = install_runtime()
+                else:
+                    server_path = install_gpu_runtime(backend)
+
+                self.start_process(
+                    server_path,
+                    model,
+                    backend
+                )
+
+                self.wait_until_ready()
+
+                self.backend = backend
+
+                print(f"Active backend: {backend}")
+                return
+
+            except Exception as error:
+                print(
+                    f"Failed to start {backend}: {error}"
+                )
+
+                if self.log_path is not None:
+                    print(f"Log: {self.log_path}")
+
+                self.stop()
+
+                if backend == "cpu":
+                    raise RuntimeError(
+                        "All available runtimes failed"
+                    ) from error
+
+                print("Falling back to CPU...")
+
+    def start_process(self, server_path, model, backend):
         command = [
             str(server_path),
             "--model", str(get_model_path(model)),
             "--alias", model["id"],
             "--host", HOST,
             "--port", str(PORT),
-            "--ctx-size", "2048",
-            "--n-gpu-layers", "0"
+            "--ctx-size", "2048"
         ]
 
-        log_path = RUNTIME_DIR / "server.log"
+        if backend == "cpu":
+            command += [
+                "--n-gpu-layers", "0"
+            ]
+        else:
+            command += [
+                "--n-gpu-layers", "auto"
+            ]
 
-        with log_path.open("w", encoding="utf-8") as log:
+        self.log_path = server_path.parent / "server.log"
+
+        with self.log_path.open(
+            "w", encoding="utf-8"
+        ) as log:
             self.process = subprocess.Popen(
                 command,
-                cwd=RUNTIME_DIR,
+                cwd=server_path.parent,
                 stdout=log,
                 stderr=subprocess.STDOUT
             )
 
-        try:
-            self.wait_until_ready()
-        except Exception:
-            self.stop()
-            raise
-
     def wait_until_ready(self):
         start_time = time.monotonic()
 
-        while time.monotonic() - start_time < 90:
+        while time.monotonic() - start_time < 180:
             if self.process.poll() is not None:
                 raise RuntimeError(
-                    "Server stopped. Check server.log"
+                    "Server stopped during startup"
                 )
 
             try:
@@ -77,8 +136,8 @@ class RuntimeManager:
                 ) as response:
                     if response.status == 200:
                         return
-                    
-            except (HTTPError, URLError, TimeoutError):
+
+            except (HTTPError, URLError, OSError):
                 pass
 
             time.sleep(1)
@@ -111,16 +170,16 @@ class RuntimeManager:
         return result["choices"][0]["message"]["content"]
 
     def stop(self):
-        if self.process is None:
-            return
+        if self.process is not None:
+            if self.process.poll() is None:
+                self.process.terminate()
 
-        if self.process.poll() is None:
-            self.process.terminate()
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
 
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+            self.process = None
 
-        self.process = None
+        self.backend = None
