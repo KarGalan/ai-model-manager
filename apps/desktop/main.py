@@ -1,6 +1,7 @@
 from core.model_manager import get_models, get_model_status
 from core.download_manager import download_model
 from core.runtime_manager import RuntimeManager
+from core.hardware_detector import get_hardware_info
 
 
 def list_models():
@@ -94,13 +95,58 @@ def run_model():
         print("Model stopped")
 
 
+def show_system_info():
+    try:
+        info = get_hardware_info()
+    except Exception as error:
+        print(f"Hardware detection failed: {error}")
+        return
+
+    print("\n========== SYSTEM INFORMATION ==========")
+
+    print(f"\nOS: {info['os']} {info['os_version']}")
+    print(f"Architecture: {info['architecture']}")
+
+    cpu = info["cpu"]
+
+    print(f"\nCPU: {cpu['name']}")
+    print(f"Physical cores: {cpu['physical_cores']}")
+    print(f"Logical cores: {cpu['logical_cores']}")
+
+    memory = info["memory"]
+
+    print(f"\nRAM total: {memory['total_gib']} GiB")
+    print(f"RAM available: {memory['available_gib']} GiB")
+
+    disk = info["disk"]
+
+    print(f"\nDisk total: {disk['total_gib']} GiB")
+    print(f"Disk free: {disk['free_gib']} GiB")
+
+    print("\nGPU:")
+
+    if not info["gpus"]:
+        print("  Could not detect GPU information")
+    else:
+        for gpu in info["gpus"]:
+            print(f"  Name: {gpu['name']}")
+
+            if gpu["vram_gib"] is not None:
+                print(f"  VRAM: {gpu['vram_gib']} GiB")
+            else:
+                print("  VRAM: Unknown")
+
+    print("\n========================================")
+
+
 def main():
     while True:
         print("\nAI Model Manager")
         print("1. List models")
         print("2. Install model")
         print("3. Run model")
-        print("4. Exit")
+        print("4. System information")
+        print("5. Exit")
 
         try:
             choice = input("\nChoose option: ").strip()
@@ -121,6 +167,9 @@ def main():
                 print("\nChat interrupted")
 
         elif choice == "4":
+            show_system_info()
+
+        elif choice == "5":
             print("Goodbye!")
             break
 
