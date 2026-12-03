@@ -10,6 +10,7 @@ import zipfile
 
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from . import ROOT_DIR
 from .runtime_installer import download_archive
@@ -32,6 +33,40 @@ GPU_DIRS = {
     "vulkan": RUNTIMES_DIR / "llama.cpp-vulkan"
 }
 
+# скачка проверенных версий для обхода лимита GitHub API
+PINNED_RELEASE = "b12962"
+
+PINNED_FILES = {
+    "cuda12": {
+        "llama-b12962-bin-win-cuda-12.4-x64.zip":
+            "304b1b03bcd137b785ab43630f6d3d8c7a8648d5be1a9190927997a148f66c8f",
+        "cudart-llama-bin-win-cuda-12.4-x64.zip":
+            "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+    },
+    "vulkan": {
+        "llama-b12962-bin-win-vulkan-x64.zip":
+            "084977dec35ddbe70910638a1da741c3c35325a313ddc5035f41c35ed12bc02f"
+    }
+}
+
+
+def get_pinned_assets(backend):
+    assets = []
+
+    for filename, checksum in PINNED_FILES[backend].items():
+        url = (
+            "https://github.com/ggml-org/llama.cpp/"
+            f"releases/download/{PINNED_RELEASE}/{filename}"
+        )
+
+        assets.append({
+            "name": filename,
+            "browser_download_url": url,
+            "digest": f"sha256:{checksum}",
+            "size": 0
+        })
+
+    return assets
 
 def find_nvidia_smi():
     executable = shutil.which("nvidia-smi")
@@ -68,9 +103,10 @@ def get_cuda_version():
             check=True
         )
 
-        match = re.search(
-            r"CUDA Version:\s*(\d+)\.(\d+)",
-            result.stdout
+        match = re.search( # уточнение поиска версии CUDA
+            r"CUDA(?: UMD)? Version:\s*(\d+)\.(\d+)",
+            result.stdout,
+            re.IGNORECASE
         )
 
         if match:
@@ -121,8 +157,19 @@ def get_gpu_assets(backend):
 
     request = Request(RELEASES_API, headers=HEADERS)
 
-    with urlopen(request, timeout=30) as response:
-        releases = json.load(response)
+    try:
+        with urlopen(request, timeout=30) as response:
+            releases = json.load(response)
+
+    except HTTPError as error:
+        if error.code in (403, 429):
+            print(
+                "GitHub API rate limit reached. "
+                f"Using verified release {PINNED_RELEASE}."
+            )
+            return get_pinned_assets(backend)
+
+        raise
 
     for release in releases:
         if release.get("draft"):
@@ -159,9 +206,9 @@ def get_gpu_assets(backend):
         if dependencies is not None:
             return [binary, dependencies]
 
-    raise RuntimeError(
-        f"No complete release found for {backend}"
-    )
+    print("Suitable release not found. Using verified fallback.")
+    return get_pinned_assets(backend)
+
 
 
 def extract_archive(archive_path, destination):

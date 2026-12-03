@@ -1,6 +1,6 @@
-#установка и 
 
 import json
+import re
 import socket
 import subprocess
 import time
@@ -23,10 +23,32 @@ PORT = 8080
 BASE_URL = f"http://{HOST}:{PORT}"
 
 
+def get_nvidia_vulkan_device(server_path):
+    result = subprocess.run(
+        [str(server_path), "--list-devices"],
+        cwd=server_path.parent,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=True
+    )
+
+    output = result.stdout + result.stderr
+
+    match = re.search(
+        r"(?im)^\s*(Vulkan\d+)\s*:\s*[^\r\n]*NVIDIA",
+        output
+    )
+
+    return match.group(1) if match else None
+
+
 class RuntimeManager:
     def __init__(self):
         self.process = None
         self.backend = None
+        self.device = None
         self.log_path = None
 
     def start(self, model):
@@ -46,13 +68,16 @@ class RuntimeManager:
 
         print(f"Preferred backend: {preferred}")
 
-        backends = (
-            [preferred, "cpu"]
-            if preferred != "cpu"
-            else ["cpu"]
-        )
+        if preferred == "cuda12":
+            backends = ["cuda12", "vulkan", "cpu"]
+        elif preferred == "vulkan":
+            backends = ["vulkan", "cpu"]
+        else:
+            backends = ["cpu"]
 
         for backend in backends:
+            self.log_path = None
+
             try:
                 if backend == "cpu":
                     server_path = install_runtime()
@@ -62,7 +87,8 @@ class RuntimeManager:
                 self.start_process(
                     server_path,
                     model,
-                    backend
+                    backend,
+                    hardware
                 )
 
                 self.wait_until_ready()
@@ -70,26 +96,30 @@ class RuntimeManager:
                 self.backend = backend
 
                 print(f"Active backend: {backend}")
+
+                if self.device:
+                    print(f"Active GPU device: {self.device}")
+
                 return
 
             except Exception as error:
-                print(
-                    f"Failed to start {backend}: {error}"
-                )
+                print(f"Failed to start {backend}: {error}")
 
                 if self.log_path is not None:
                     print(f"Log: {self.log_path}")
 
                 self.stop()
 
-                if backend == "cpu":
+                if backend == backends[-1]:
                     raise RuntimeError(
                         "All available runtimes failed"
                     ) from error
 
-                print("Falling back to CPU...")
+                print("Trying next backend...")
 
-    def start_process(self, server_path, model, backend):
+    def start_process(
+        self, server_path, model, backend, hardware
+    ):
         command = [
             str(server_path),
             "--model", str(get_model_path(model)),
@@ -99,16 +129,39 @@ class RuntimeManager:
             "--ctx-size", "2048"
         ]
 
-        if backend == "cpu":
-            command += [
-                "--n-gpu-layers", "0"
-            ]
-        else:
-            command += [
-                "--n-gpu-layers", "auto"
-            ]
+        self.device = None
 
-        self.log_path = server_path.parent / "server.log"
+        if backend == "cpu":
+            command += ["--n-gpu-layers", "0"]
+
+        else:
+            command += ["--n-gpu-layers", "auto"]
+
+            if backend == "vulkan":
+                has_nvidia = any(
+                    "nvidia" in gpu["name"].lower()
+                    for gpu in hardware.get("gpus", [])
+                )
+
+                if has_nvidia:
+                    device = get_nvidia_vulkan_device(
+                        server_path
+                    )
+
+                    if device is None:
+                        raise RuntimeError(
+                            "NVIDIA Vulkan device not found"
+                        )
+
+                    command += ["--device", device]
+                    self.device = device
+
+            elif backend == "cuda12":
+                self.device = "CUDA"
+
+        self.log_path = (
+            server_path.parent / "server.log"
+        )
 
         with self.log_path.open(
             "w", encoding="utf-8"
@@ -183,3 +236,4 @@ class RuntimeManager:
             self.process = None
 
         self.backend = None
+        self.device = None
