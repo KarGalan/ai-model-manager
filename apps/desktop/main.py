@@ -1,32 +1,33 @@
 from core.model_manager import get_models, get_model_status
 from core.download_manager import download_model
+from core.runtime_manager import RuntimeManager
 
 
 def list_models():
-    models = get_models()
-
     print("\nAvailable models:")
 
-    for model in models:
+    for model in get_models():
         print(f"\nName: {model['name']}")
         print(f"ID: {model['id']}")
         print(f"Status: {get_model_status(model)}")
 
 
-def install_model():
-    models = get_models()
-
+def select_model():
     list_models()
-
     model_id = input("\nEnter model ID: ").strip()
 
-    model = next(
-        (m for m in models if m["id"] == model_id),
-        None
-    )
+    for model in get_models():
+        if model["id"] == model_id:
+            return model
+
+    print("Model not found")
+    return None
+
+
+def install_model():
+    model = select_model()
 
     if model is None:
-        print("Model not found")
         return
 
     if get_model_status(model) == "Installed":
@@ -35,10 +36,62 @@ def install_model():
 
     try:
         path = download_model(model)
-        print(f"\nModel installed: {path}")
-
+        print(f"Model installed: {path}")
     except Exception as error:
         print(f"Installation failed: {error}")
+
+
+def run_model():
+    model = select_model()
+
+    if model is None:
+        return
+
+    runtime = RuntimeManager()
+
+    try:
+        print("\nStarting model...")
+        runtime.start(model)
+
+        print("Model is ready!")
+        print("Type /exit to stop the chat.\n")
+
+        messages = []
+
+        while True:
+            prompt = input("You: ").strip()
+
+            if prompt.lower() == "/exit":
+                break
+
+            if not prompt:
+                continue
+
+            updated = messages + [
+                {"role": "user", "content": prompt}
+            ]
+
+            try:
+                answer = runtime.chat(model["id"], updated)
+            except Exception as error:
+                print(f"Chat error: {error}")
+                continue
+
+            print(f"\nAI: {answer}\n")
+
+            messages = updated + [
+                {"role": "assistant", "content": answer}
+            ]
+
+            # Сохранение последних сообщений в узком контексте
+            messages = messages[-6:]
+
+    except Exception as error:
+        print(f"Runtime error: {error}")
+
+    finally:
+        runtime.stop()
+        print("Model stopped")
 
 
 def main():
@@ -49,7 +102,11 @@ def main():
         print("3. Run model")
         print("4. Exit")
 
-        choice = input("\nChoose option: ").strip()
+        try:
+            choice = input("\nChoose option: ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print("\nGoodbye!")
+            break
 
         if choice == "1":
             list_models()
@@ -58,7 +115,10 @@ def main():
             install_model()
 
         elif choice == "3":
-            print("Runtime is not ready yet")
+            try:
+                run_model()
+            except (KeyboardInterrupt, EOFError):
+                print("\nChat interrupted")
 
         elif choice == "4":
             print("Goodbye!")
