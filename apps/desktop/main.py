@@ -2,6 +2,7 @@ from core.model_manager import get_models, get_model_status
 from core.download_manager import download_model
 from core.runtime_manager import RuntimeManager
 from core.hardware_detector import get_hardware_info
+from core.compatibility_engine import check_compatibility
 
 
 def list_models():
@@ -25,6 +26,74 @@ def select_model():
     return None
 
 
+def evaluate_compatibility(model, action):
+    try:
+        hardware = get_hardware_info()
+
+        result = check_compatibility(
+            model,
+            hardware,
+            action
+        )
+
+    except Exception as error:
+        print(f"Compatibility check failed: {error}")
+        return None
+
+    print("\n========== COMPATIBILITY ==========")
+    print(f"Model: {model['name']}")
+    print(f"Action: {action}")
+    print(f"CPU compatibility: {result['status']}")
+
+    for error in result["errors"]:
+        print(f"[ERROR] {error}")
+
+    for warning in result["warnings"]:
+        print(f"[WARNING] {warning}")
+
+    if result["status"] == "Compatible":
+        print("Basic requirements are satisfied")
+
+    print("Note: This check does not guarantee startup")
+    print("===================================")
+
+    return result
+
+
+def confirm_compatibility(model, action):
+    result = evaluate_compatibility(model, action)
+
+    if result is None:
+        return False
+
+    if result["status"] == "Incompatible":
+        print("Operation blocked: incompatible hardware")
+        return False
+
+    if result["status"] == "Warning":
+        choice = input(
+            "Continue despite warnings? (y/n): "
+        ).strip().lower()
+
+        return choice in ("y", "yes")
+
+    return True
+
+
+def check_model_compatibility():
+    model = select_model()
+
+    if model is None:
+        return
+
+    if get_model_status(model) == "Installed":
+        action = "run"
+    else:
+        action = "install"
+
+    evaluate_compatibility(model, action)
+
+
 def install_model():
     model = select_model()
 
@@ -35,9 +104,13 @@ def install_model():
         print("Model is already installed")
         return
 
+    if not confirm_compatibility(model, "install"):
+        return
+
     try:
         path = download_model(model)
         print(f"Model installed: {path}")
+
     except Exception as error:
         print(f"Installation failed: {error}")
 
@@ -46,6 +119,13 @@ def run_model():
     model = select_model()
 
     if model is None:
+        return
+
+    if get_model_status(model) != "Installed":
+        print("Model is not installed")
+        return
+
+    if not confirm_compatibility(model, "run"):
         return
 
     runtime = RuntimeManager()
@@ -74,6 +154,7 @@ def run_model():
 
             try:
                 answer = runtime.chat(model["id"], updated)
+
             except Exception as error:
                 print(f"Chat error: {error}")
                 continue
@@ -98,6 +179,7 @@ def run_model():
 def show_system_info():
     try:
         info = get_hardware_info()
+
     except Exception as error:
         print(f"Hardware detection failed: {error}")
         return
@@ -145,36 +227,37 @@ def main():
         print("1. List models")
         print("2. Install model")
         print("3. Run model")
-        print("4. System information")
-        print("5. Exit")
+        print("4. Check compatibility")
+        print("5. System information")
+        print("6. Exit")
 
         try:
             choice = input("\nChoose option: ").strip()
-        except (KeyboardInterrupt, EOFError):
-            print("\nGoodbye!")
-            break
 
-        if choice == "1":
-            list_models()
+            if choice == "1":
+                list_models()
 
-        elif choice == "2":
-            install_model()
+            elif choice == "2":
+                install_model()
 
-        elif choice == "3":
-            try:
+            elif choice == "3":
                 run_model()
-            except (KeyboardInterrupt, EOFError):
-                print("\nChat interrupted")
 
-        elif choice == "4":
-            show_system_info()
+            elif choice == "4":
+                check_model_compatibility()
 
-        elif choice == "5":
-            print("Goodbye!")
-            break
+            elif choice == "5":
+                show_system_info()
 
-        else:
-            print("Invalid option")
+            elif choice == "6":
+                print("Goodbye!")
+                break
+
+            else:
+                print("Invalid option")
+
+        except (KeyboardInterrupt, EOFError):
+            print("\nOperation interrupted")
 
 
 if __name__ == "__main__":

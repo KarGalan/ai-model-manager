@@ -7,7 +7,12 @@
       "task": "text-generation",
       "runtime": "llama.cpp",
       "repository": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
-      "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf"
+      "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "requirements": {
+        "min_ram_gib": 2,
+        "min_available_ram_gib": 1.5,
+        "min_free_disk_gib": 1.5
+      }
     }
   ]
 }
