@@ -1,49 +1,67 @@
-from core.model_manager import get_models, get_model_status
-from core.download_manager import download_model
-from core.runtime_manager import RuntimeManager
+from core.model_manager import (
+    get_models,
+    get_model_status
+)
+
 from core.hardware_detector import get_hardware_info
-from core.compatibility_engine import check_compatibility
+from core.workflow_manager import ModelWorkflow
 
 
-def list_models():
+def list_models(models=None):
+    if models is None:
+        models = get_models()
+
     print("\nAvailable models:")
 
-    for model in get_models():
-        print(f"\nName: {model['name']}")
-        print(f"ID: {model['id']}")
-        print(f"Status: {get_model_status(model)}")
+    if not models:
+        print("Catalog is empty")
+        return
+
+    for index, model in enumerate(models, start=1):
+        print(f"\n{index}. {model['name']}")
+        print(f"   ID: {model['id']}")
+        print(f"   Status: {get_model_status(model)}")
 
 
 def select_model():
-    list_models()
-    model_id = input("\nEnter model ID: ").strip()
+    models = get_models()
 
-    for model in get_models():
-        if model["id"] == model_id:
+    if not models:
+        print("No models available")
+        return None
+
+    list_models(models)
+
+    choice = input(
+        "\nEnter model number or ID: "
+    ).strip()
+
+    if choice.isdigit():
+        index = int(choice) - 1
+
+        if 0 <= index < len(models):
+            return models[index]
+
+    for model in models:
+        if model["id"] == choice:
             return model
 
     print("Model not found")
     return None
 
 
-def evaluate_compatibility(model, action):
+def show_compatibility(workflow, action=None):
     try:
-        hardware = get_hardware_info()
-
-        result = check_compatibility(
-            model,
-            hardware,
-            action
-        )
+        action, result = workflow.check(action)
 
     except Exception as error:
         print(f"Compatibility check failed: {error}")
         return None
 
     print("\n========== COMPATIBILITY ==========")
-    print(f"Model: {model['name']}")
+    print(f"Model: {workflow.model['name']}")
     print(f"Action: {action}")
-    print(f"CPU compatibility: {result['status']}")
+    print(f"Status: {result['status']}")
 
     for error in result["errors"]:
         print(f"[ERROR] {error}")
@@ -54,20 +72,20 @@ def evaluate_compatibility(model, action):
     if result["status"] == "Compatible":
         print("Basic requirements are satisfied")
 
-    print("Note: This check does not guarantee startup")
+    print("Compatibility is not guaranteed")
     print("===================================")
 
     return result
 
 
-def confirm_compatibility(model, action):
-    result = evaluate_compatibility(model, action)
+def confirm_compatibility(workflow, action):
+    result = show_compatibility(workflow, action)
 
     if result is None:
         return False
 
     if result["status"] == "Incompatible":
-        print("Operation blocked: incompatible hardware")
+        print("Operation blocked")
         return False
 
     if result["status"] == "Warning":
@@ -80,59 +98,14 @@ def confirm_compatibility(model, action):
     return True
 
 
-def check_model_compatibility():
-    model = select_model()
-
-    if model is None:
-        return
-
-    if get_model_status(model) == "Installed":
-        action = "run"
-    else:
-        action = "install"
-
-    evaluate_compatibility(model, action)
-
-
-def install_model():
-    model = select_model()
-
-    if model is None:
-        return
-
-    if get_model_status(model) == "Installed":
-        print("Model is already installed")
-        return
-
-    if not confirm_compatibility(model, "install"):
-        return
-
-    try:
-        path = download_model(model)
-        print(f"Model installed: {path}")
-
-    except Exception as error:
-        print(f"Installation failed: {error}")
-
-
-def run_model():
-    model = select_model()
-
-    if model is None:
-        return
-
-    if get_model_status(model) != "Installed":
-        print("Model is not installed")
-        return
-
-    if not confirm_compatibility(model, "run"):
-        return
-
-    runtime = RuntimeManager()
+def chat_session(workflow):
+    started = False
 
     try:
         print("\nStarting model...")
-        runtime.start(model)
+
+        workflow.start()
+        started = True
 
         print("Model is ready!")
         print("Type /exit to stop the chat.\n")
@@ -153,7 +126,7 @@ def run_model():
             ]
 
             try:
-                answer = runtime.chat(model["id"], updated)
+                answer = workflow.chat(updated)
 
             except Exception as error:
                 print(f"Chat error: {error}")
@@ -172,8 +145,97 @@ def run_model():
         print(f"Runtime error: {error}")
 
     finally:
-        runtime.stop()
-        print("Model stopped")
+        workflow.stop()
+
+        if started:
+            print("Model stopped")
+
+
+def install_and_run():
+    model = select_model()
+
+    if model is None:
+        return
+
+    workflow = ModelWorkflow(model)
+
+    # Check requirements before installation or startup.
+    action = (
+        "run" if workflow.is_installed()
+        else "install"
+    )
+
+    if not confirm_compatibility(workflow, action):
+        return
+
+    # Download model only if missing.
+    if workflow.is_installed():
+        print("\nModel already installed. Skipping download.")
+
+    else:
+        try:
+            print("\nInstalling model...")
+            path = workflow.install_if_missing()
+            print(f"Model installed: {path}")
+
+        except Exception as error:
+            print(f"Installation failed: {error}")
+            return
+
+    # Runtime Manager handles backend selection
+    # and runtime installation automatically.
+    chat_session(workflow)
+
+
+def install_model():
+    model = select_model()
+
+    if model is None:
+        return
+
+    workflow = ModelWorkflow(model)
+
+    if workflow.is_installed():
+        print("Model is already installed")
+        return
+
+    if not confirm_compatibility(workflow, "install"):
+        return
+
+    try:
+        path = workflow.install_if_missing()
+        print(f"Model installed: {path}")
+
+    except Exception as error:
+        print(f"Installation failed: {error}")
+
+
+def run_model():
+    model = select_model()
+
+    if model is None:
+        return
+
+    workflow = ModelWorkflow(model)
+
+    if not workflow.is_installed():
+        print("Model is not installed")
+        return
+
+    if not confirm_compatibility(workflow, "run"):
+        return
+
+    chat_session(workflow)
+
+
+def check_model_compatibility():
+    model = select_model()
+
+    if model is None:
+        return
+
+    workflow = ModelWorkflow(model)
+    show_compatibility(workflow)
 
 
 def show_system_info():
@@ -224,32 +286,36 @@ def show_system_info():
 def main():
     while True:
         print("\nAI Model Manager")
-        print("1. List models")
-        print("2. Install model")
-        print("3. Run model")
-        print("4. Check compatibility")
-        print("5. System information")
-        print("6. Exit")
+        print("1. Install & Run")
+        print("2. List models")
+        print("3. Install model")
+        print("4. Run model")
+        print("5. Check compatibility")
+        print("6. System information")
+        print("7. Exit")
 
         try:
             choice = input("\nChoose option: ").strip()
 
             if choice == "1":
-                list_models()
+                install_and_run()
 
             elif choice == "2":
-                install_model()
+                list_models()
 
             elif choice == "3":
-                run_model()
+                install_model()
 
             elif choice == "4":
-                check_model_compatibility()
+                run_model()
 
             elif choice == "5":
-                show_system_info()
+                check_model_compatibility()
 
             elif choice == "6":
+                show_system_info()
+
+            elif choice == "7":
                 print("Goodbye!")
                 break
 
@@ -257,7 +323,8 @@ def main():
                 print("Invalid option")
 
         except (KeyboardInterrupt, EOFError):
-            print("\nOperation interrupted")
+            print("\nGoodbye!")
+            break
 
 
 if __name__ == "__main__":
