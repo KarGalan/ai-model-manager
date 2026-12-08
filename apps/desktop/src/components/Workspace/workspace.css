@@ -1,0 +1,17 @@
+.workspace {
+  flex: 1;
+  padding: 28px 36px;
+  display: flex;
+  overflow: hidden;
+}
+
+.placeholder {
+  width: 100%;
+  border: 1px dashed #334155;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  font-size: 15px;
+}

@@ -1,16 +1,27 @@
+import { useState } from 'react'
+import Sidebar from './components/Sidebar/Sidebar'
+import MainHeader from './components/MainHeader/MainHeader'
+import Workspace from './components/Workspace/Workspace'
+import './App.css'
+
+export type AppSection = 'text' | 'image' | 'video' | 'tts'
+
 function App() {
-  const testElectron = async () => {
-    // @ts-ignore
-    const result = await window.electronAPI.ping();
-    console.log(result); // должно вывести "pong from main process"
-  };
+  const [activeSection, setActiveSection] = useState<AppSection>('text')
 
   return (
-    <div>
-      <h1>AI Model Manager</h1>
-      <button onClick={testElectron}>Проверить связь с Electron</button>
+    <div className="app">
+      <Sidebar 
+        activeSection={activeSection} 
+        onSectionChange={setActiveSection} 
+      />
+      
+      <main className="main">
+        <MainHeader section={activeSection} />
+        <Workspace section={activeSection} />
+      </main>
     </div>
-  );
+  )
 }
 
-export default App;
+export default App
