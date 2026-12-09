@@ -8,6 +8,14 @@ from core.download_manager import verify_model
 from core.hardware_detector import get_hardware_info
 from core.workflow_manager import ModelWorkflow
 
+from core.storage import (
+    init_db,
+    save_turn,
+    list_chats,
+    get_chat,
+    get_chat_messages
+)
+
 
 def list_models(models=None):
     if models is None:
@@ -100,7 +108,15 @@ def confirm_compatibility(workflow, action):
     return True
 
 
-def chat_session(workflow):
+def chat_session(workflow, chat_id=None):
+    messages = []
+
+    if chat_id is not None:
+        messages = get_chat_messages(
+            chat_id,
+            limit=6
+        )
+
     try:
         print("\nStarting model...")
 
@@ -108,8 +124,6 @@ def chat_session(workflow):
 
         print("Model is ready!")
         print("Type /exit to stop the chat.\n")
-
-        messages = []
 
         while True:
             prompt = input("You: ").strip()
@@ -132,6 +146,18 @@ def chat_session(workflow):
                 continue
 
             print(f"\nAI: {answer}\n")
+
+            # Save the successful turn in SQLite.
+            try:
+                chat_id = save_turn(
+                    chat_id,
+                    workflow.model["id"],
+                    prompt,
+                    answer
+                )
+
+            except Exception as error:
+                print(f"History save failed: {error}")
 
             messages = updated + [
                 {"role": "assistant", "content": answer}
@@ -225,6 +251,74 @@ def run_model():
     chat_session(workflow)
 
 
+def show_chat_history():
+    chats = list_chats()
+
+    if not chats:
+        print("\nNo saved chats yet")
+        return
+
+    print("\n========== CHAT HISTORY ==========")
+
+    for chat in chats:
+        print(
+            f"\nID: {chat['id']} "
+            f"| Model: {chat['model_id']}"
+        )
+        print(f"Title: {chat['title']}")
+        print(f"Created: {chat['created_at']}")
+
+    choice = input(
+        "\nEnter chat ID to resume (Enter to return): "
+    ).strip()
+
+    if not choice:
+        return
+
+    if not choice.isdigit():
+        print("Invalid chat ID")
+        return
+
+    chat_id = int(choice)
+    chat = get_chat(chat_id)
+
+    if chat is None:
+        print("Chat not found")
+        return
+
+    model = next(
+        (
+            model for model in get_models()
+            if model["id"] == chat["model_id"]
+        ),
+        None
+    )
+
+    if model is None:
+        print("Chat model is not in the catalog")
+        return
+
+    if get_model_status(model) not in (
+        "Installed", "Unverified"
+    ):
+        print("Model is not installed")
+        return
+
+    workflow = ModelWorkflow(model)
+
+    if not confirm_compatibility(workflow, "run"):
+        return
+
+    print("\nPrevious messages:")
+
+    for message in get_chat_messages(chat_id):
+        print(
+            f"{message['role']}: {message['content']}"
+        )
+
+    chat_session(workflow, chat_id=chat_id)
+
+
 def verify_selected_model():
     model = select_model()
 
@@ -259,7 +353,8 @@ def delete_selected_model():
 
     try:
         delete_model(model)
-        print("Model deleted successfully")
+        print("Model files deleted")
+        print(f"Status: {get_model_status(model)}")
 
     except Exception as error:
         print(f"Deletion failed: {error}")
@@ -275,7 +370,9 @@ def check_model_compatibility():
 
     action = (
         "run"
-        if get_model_status(model) in ("Installed", "Unverified")
+        if get_model_status(model) in (
+            "Installed", "Unverified"
+        )
         else "install"
     )
 
@@ -325,6 +422,12 @@ def show_system_info():
 
 
 def main():
+    try:
+        init_db()
+    except Exception as error:
+        print(f"Database initialization failed: {error}")
+        return
+
     while True:
         print("\nAI Model Manager")
         print("1. Install & Run")
@@ -335,7 +438,8 @@ def main():
         print("6. System information")
         print("7. Verify model")
         print("8. Delete model")
-        print("9. Exit")
+        print("9. Chat history")
+        print("10. Exit")
 
         try:
             choice = input("\nChoose option: ").strip()
@@ -365,6 +469,9 @@ def main():
                 delete_selected_model()
 
             elif choice == "9":
+                show_chat_history()
+
+            elif choice == "10":
                 print("Goodbye!")
                 break
 
