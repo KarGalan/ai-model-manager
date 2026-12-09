@@ -4,7 +4,11 @@ from .model_manager import (
     get_model_status
 )
 
-from .download_manager import download_model
+from .download_manager import (
+    download_model,
+    verify_model
+)
+
 from .hardware_detector import get_hardware_info
 from .compatibility_engine import check_compatibility
 from .runtime_manager import RuntimeManager
@@ -49,9 +53,13 @@ class ModelWorkflow:
         return path
 
     def start(self):
+        # Always perform full offline integrity verification
+        # when a local installation receipt is available.
+        verify_model(self.model)
+
         if not self.is_installed():
             raise RuntimeError(
-                "Model is not installed"
+                "Model verification failed"
             )
 
         self.runtime.start(self.model)

@@ -1,8 +1,10 @@
 from core.model_manager import (
     get_models,
-    get_model_status
+    get_model_status,
+    delete_model
 )
 
+from core.download_manager import verify_model
 from core.hardware_detector import get_hardware_info
 from core.workflow_manager import ModelWorkflow
 
@@ -89,23 +91,20 @@ def confirm_compatibility(workflow, action):
         return False
 
     if result["status"] == "Warning":
-        choice = input(
+        answer = input(
             "Continue despite warnings? (y/n): "
         ).strip().lower()
 
-        return choice in ("y", "yes")
+        return answer in ("y", "yes")
 
     return True
 
 
 def chat_session(workflow):
-    started = False
-
     try:
         print("\nStarting model...")
 
         workflow.start()
-        started = True
 
         print("Model is ready!")
         print("Type /exit to stop the chat.\n")
@@ -146,9 +145,7 @@ def chat_session(workflow):
 
     finally:
         workflow.stop()
-
-        if started:
-            print("Model stopped")
+        print("Runtime stopped")
 
 
 def install_and_run():
@@ -168,19 +165,17 @@ def install_and_run():
     if not confirm_compatibility(workflow, action):
         return
 
-    # Download model only if missing.
-    if workflow.is_installed():
-        print("\nModel already installed. Skipping download.")
-
-    else:
-        try:
-            print("\nInstalling model...")
+    try:
+        if workflow.is_installed():
+            print("Model already installed")
+        else:
+            print("\nPreparing model...")
             path = workflow.install_if_missing()
-            print(f"Model installed: {path}")
+            print(f"Model ready: {path}")
 
-        except Exception as error:
-            print(f"Installation failed: {error}")
-            return
+    except Exception as error:
+        print(f"Installation failed: {error}")
+        return
 
     # Runtime Manager handles backend selection
     # and runtime installation automatically.
@@ -216,16 +211,58 @@ def run_model():
     if model is None:
         return
 
-    workflow = ModelWorkflow(model)
+    status = get_model_status(model)
 
-    if not workflow.is_installed():
-        print("Model is not installed")
+    if status not in ("Installed", "Unverified"):
+        print("Model is not ready. Use Install & Run.")
         return
+
+    workflow = ModelWorkflow(model)
 
     if not confirm_compatibility(workflow, "run"):
         return
 
     chat_session(workflow)
+
+
+def verify_selected_model():
+    model = select_model()
+
+    if model is None:
+        return
+
+    try:
+        path = verify_model(model)
+        print(f"Verification successful: {path}")
+
+    except Exception as error:
+        print(f"Verification failed: {error}")
+
+
+def delete_selected_model():
+    model = select_model()
+
+    if model is None:
+        return
+
+    print(f"\nDelete model: {model['name']}")
+    print("Local model files will be removed.")
+    print("Shared runtimes will not be removed.")
+
+    answer = input(
+        "Type DELETE to confirm: "
+    ).strip()
+
+    if answer != "DELETE":
+        print("Deletion cancelled")
+        return
+
+    try:
+        delete_model(model)
+        print("Model deleted successfully")
+
+    except Exception as error:
+        print(f"Deletion failed: {error}")
 
 
 def check_model_compatibility():
@@ -235,7 +272,14 @@ def check_model_compatibility():
         return
 
     workflow = ModelWorkflow(model)
-    show_compatibility(workflow)
+
+    action = (
+        "run"
+        if get_model_status(model) in ("Installed", "Unverified")
+        else "install"
+    )
+
+    show_compatibility(workflow, action)
 
 
 def show_system_info():
@@ -252,18 +296,15 @@ def show_system_info():
     print(f"Architecture: {info['architecture']}")
 
     cpu = info["cpu"]
-
     print(f"\nCPU: {cpu['name']}")
     print(f"Physical cores: {cpu['physical_cores']}")
     print(f"Logical cores: {cpu['logical_cores']}")
 
     memory = info["memory"]
-
     print(f"\nRAM total: {memory['total_gib']} GiB")
     print(f"RAM available: {memory['available_gib']} GiB")
 
     disk = info["disk"]
-
     print(f"\nDisk total: {disk['total_gib']} GiB")
     print(f"Disk free: {disk['free_gib']} GiB")
 
@@ -292,7 +333,9 @@ def main():
         print("4. Run model")
         print("5. Check compatibility")
         print("6. System information")
-        print("7. Exit")
+        print("7. Verify model")
+        print("8. Delete model")
+        print("9. Exit")
 
         try:
             choice = input("\nChoose option: ").strip()
@@ -316,6 +359,12 @@ def main():
                 show_system_info()
 
             elif choice == "7":
+                verify_selected_model()
+
+            elif choice == "8":
+                delete_selected_model()
+
+            elif choice == "9":
                 print("Goodbye!")
                 break
 
@@ -323,8 +372,7 @@ def main():
                 print("Invalid option")
 
         except (KeyboardInterrupt, EOFError):
-            print("\nGoodbye!")
-            break
+            print("\nOperation interrupted")
 
 
 if __name__ == "__main__":
