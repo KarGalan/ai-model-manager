@@ -11,13 +11,15 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from core.model_manager import get_models, get_model_status
 from core.hardware_detector import get_hardware_info
 from core.compatibility_engine import check_compatibility
-from core.storage import init_db
+from core.storage import (
+    init_db, save_turn, list_chats, get_chat, get_chat_messages
+)
 from core.workflow_manager import ModelWorkflow
 
 
@@ -30,6 +32,12 @@ class LaunchOptions(BaseModel):
     allow_warnings: bool = False
 
 
+class ChatMessageInput(BaseModel):
+    # Only text conversations are supported in the current LLM MVP.
+    content: str = Field(min_length=1, max_length=4000)
+    chat_id: int | None = Field(default=None, ge=1)
+
+
 # Only one llama.cpp instance is managed at once.
 _operation_lock = threading.Lock()
 _shutting_down = threading.Event()
@@ -38,6 +46,7 @@ _runtime_state = {
     "phase": "idle",  # idle / installing / starting / running / stopping / error
     "model_id": None,
     "task": None,
+    "chat_busy": False,
     "backend": None,
     "device": None,
     "message": "Ready",
@@ -232,6 +241,74 @@ def launch_model(model_id: str, options: LaunchOptions):
     return _start_job(model_id, "launch", options)
 
 
+@app.get("/chats", dependencies=[Depends(require_token)])
+def chat_history():
+    return list_chats()
+
+
+@app.get("/chats/{chat_id}/messages", dependencies=[Depends(require_token)])
+def chat_messages(chat_id: int, limit: int = Query(default=500, ge=1, le=1000)):
+    chat = get_chat(chat_id)
+    if chat is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    return {
+        "chat": chat,
+        "messages": get_chat_messages(chat_id, limit=limit),
+    }
+
+
+@app.post("/chat/send", dependencies=[Depends(require_token)])
+def send_chat_message(request: ChatMessageInput):
+    """Send one turn to the active LLM and persist both messages on success."""
+    content = request.content.strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="Message cannot be empty")
+
+    with _operation_lock:
+        workflow = _running_workflow
+        if _runtime_state["phase"] != "running" or workflow is None:
+            raise HTTPException(status_code=409, detail="Start an LLM first")
+        if _runtime_state["chat_busy"]:
+            raise HTTPException(status_code=409, detail="A reply is already being generated")
+        model_id = workflow.model["id"]
+
+        if request.chat_id is not None:
+            chat = get_chat(request.chat_id)
+            if chat is None:
+                raise HTTPException(status_code=404, detail="Chat not found")
+            if chat["model_id"] != model_id:
+                raise HTTPException(status_code=409, detail="Chat belongs to another model")
+
+        # Prevent concurrent inference requests and runtime shutdown.
+        _runtime_state["chat_busy"] = True
+        _runtime_state["message"] = "Generating reply"
+
+    try:
+        context = (
+            get_chat_messages(request.chat_id, limit=6)
+            if request.chat_id is not None else []
+        )
+        context.append({"role": "user", "content": content})
+        answer = workflow.chat(context)
+        if not isinstance(answer, str) or not answer.strip():
+            raise RuntimeError("Model returned an empty response")
+
+        new_chat_id = save_turn(request.chat_id, model_id, content, answer)
+        return {
+            "chat_id": new_chat_id,
+            "model_id": model_id,
+            "user": {"role": "user", "content": content},
+            "assistant": {"role": "assistant", "content": answer},
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[Nexus API] chat failed: {exc}", flush=True)
+        raise HTTPException(status_code=502, detail=f"LLM chat failed: {exc}") from exc
+    finally:
+        _set_state(chat_busy=False, message="Model is ready")
+
+
 @app.post("/runtime/stop", dependencies=[Depends(require_token)])
 def stop_runtime():
     global _running_workflow
@@ -240,6 +317,11 @@ def stop_runtime():
             raise HTTPException(
                 status_code=409,
                 detail="Wait until the active installation or startup finishes",
+            )
+        if _runtime_state["chat_busy"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Wait for the model to finish its answer before stopping",
             )
         workflow = _running_workflow
         _running_workflow = None
@@ -254,7 +336,7 @@ def stop_runtime():
 
     _set_state(
         phase="idle", task=None, model_id=None, backend=None, device=None,
-        message="Model stopped", error=None,
+        chat_busy=False, message="Model stopped", error=None,
     )
     return _state_copy()
 

@@ -8,17 +8,19 @@ export type AppSection = 'text' | 'image' | 'video' | 'tts'
 
 function App() {
   const [activeSection, setActiveSection] = useState<AppSection>('text')
+  const [newChatSignal, setNewChatSignal] = useState(0)
 
   return (
     <div className="app">
-      <Sidebar 
-        activeSection={activeSection} 
-        onSectionChange={setActiveSection} 
+      <Sidebar
+        activeSection={activeSection}
+        onSectionChange={setActiveSection}
+        onNewChat={() => setNewChatSignal(previous => previous + 1)}
       />
-      
+
       <main className="main">
         <MainHeader section={activeSection} />
-        <Workspace section={activeSection} />
+        <Workspace section={activeSection} newChatSignal={newChatSignal} />
       </main>
     </div>
   )

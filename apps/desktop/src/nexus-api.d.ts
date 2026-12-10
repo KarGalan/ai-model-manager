@@ -40,6 +40,31 @@ type RuntimeStatus = {
   device: string | null;
   message: string;
   error: string | null;
+  chat_busy: boolean;
+};
+
+type SavedChat = {
+  id: number;
+  model_id: string;
+  title: string;
+  created_at: string;
+};
+
+type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+type ChatHistoryResponse = {
+  chat: SavedChat;
+  messages: ChatMessage[];
+};
+
+type SendMessageResponse = {
+  chat_id: number;
+  model_id: string;
+  user: ChatMessage;
+  assistant: ChatMessage;
 };
 
 declare global {
@@ -53,6 +78,9 @@ declare global {
       installModel: (modelId: string, allowWarnings?: boolean) => Promise<RuntimeStatus>;
       launchModel: (modelId: string, allowWarnings?: boolean) => Promise<RuntimeStatus>;
       stopModel: () => Promise<RuntimeStatus>;
+      listChats: () => Promise<SavedChat[]>;
+      getChatMessages: (chatId: number) => Promise<ChatHistoryResponse>;
+      sendMessage: (chatId: number | null, content: string) => Promise<SendMessageResponse>;
     };
   }
 }

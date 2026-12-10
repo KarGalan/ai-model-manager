@@ -1,16 +1,17 @@
 import type { AppSection } from '../../App'
 import ChatStudio from '../ChatStudio/chatStudio'
-import './Workspace.css'
+import './workspace.css'
 
 interface WorkspaceProps {
   section: AppSection
+  newChatSignal: number
 }
 
-function Workspace({ section }: WorkspaceProps) {
+function Workspace({ section, newChatSignal }: WorkspaceProps) {
   return (
     <div className="workspace">
-      {section === 'text' && <ChatStudio />}
-      
+      {section === 'text' && <ChatStudio newChatSignal={newChatSignal} />}
+
       {section !== 'text' && (
         <div className="placeholder">
           Раздел «{section}» пока в разработке

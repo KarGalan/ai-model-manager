@@ -1,12 +1,13 @@
 import type { AppSection } from '../../App'
-import './Sidebar.css'
+import './sidebar.css'
 
 interface SidebarProps {
   activeSection: AppSection
   onSectionChange: (section: AppSection) => void
+  onNewChat: () => void
 }
 
-function Sidebar({ activeSection, onSectionChange }: SidebarProps) {
+function Sidebar({ activeSection, onSectionChange, onNewChat }: SidebarProps) {
   return (
     <aside className="sidebar">
       <div className="logo">
@@ -14,43 +15,24 @@ function Sidebar({ activeSection, onSectionChange }: SidebarProps) {
         <span>NexusAI</span>
       </div>
 
-      <button className="new-btn">
+      <button className="new-btn" onClick={onNewChat} disabled={activeSection !== 'text'}>
         {activeSection === 'text' ? '+ New chat' : '+ New creation'}
       </button>
 
       <nav className="nav">
-        <button 
-          className={`nav-item ${activeSection === 'text' ? 'active' : ''}`}
-          onClick={() => onSectionChange('text')}
-        >
-          Generate text
-        </button>
-
-        <button 
-          className={`nav-item ${activeSection === 'image' ? 'active' : ''}`}
-          onClick={() => onSectionChange('image')}
-        >
-          Generate image
-        </button>
-
-        <button 
-          className={`nav-item ${activeSection === 'video' ? 'active' : ''}`}
-          onClick={() => onSectionChange('video')}
-        >
-          Generate video
-        </button>
-
-        <button 
-          className={`nav-item ${activeSection === 'tts' ? 'active' : ''}`}
-          onClick={() => onSectionChange('tts')}
-        >
-          Text to speech
-        </button>
+        <button className={`nav-item ${activeSection === 'text' ? 'active' : ''}`}
+          onClick={() => onSectionChange('text')}>Generate text</button>
+        <button className={`nav-item ${activeSection === 'image' ? 'active' : ''}`}
+          onClick={() => onSectionChange('image')}>Generate image</button>
+        <button className={`nav-item ${activeSection === 'video' ? 'active' : ''}`}
+          onClick={() => onSectionChange('video')}>Generate video</button>
+        <button className={`nav-item ${activeSection === 'tts' ? 'active' : ''}`}
+          onClick={() => onSectionChange('tts')}>Text to speech</button>
       </nav>
 
       <div className="sidebar-bottom">
-        <button className="nav-item">My installs</button>
-        <button className="nav-item">Settings</button>
+        <button className="nav-item" disabled>My installs</button>
+        <button className="nav-item" disabled>Settings</button>
       </div>
     </aside>
   )

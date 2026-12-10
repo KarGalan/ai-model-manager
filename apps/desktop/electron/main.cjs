@@ -94,6 +94,13 @@ function validModelId(modelId) {
   return encodeURIComponent(modelId);
 }
 
+function validChatId(chatId) {
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) {
+    throw new Error('Invalid chat ID');
+  }
+  return chatId;
+}
+
 function verifySender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents ||
       event.senderFrame !== mainWindow.webContents.mainFrame) {
@@ -151,6 +158,27 @@ function registerIpcHandlers() {
     return backendRequest('POST', `/models/${validModelId(modelId)}/launch`, {
       allow_warnings: allowWarnings === true,
     }, 35000);
+  });
+
+  ipcMain.handle('backend:chats', async event => {
+    verifySender(event);
+    return backendRequest('GET', '/chats');
+  });
+
+  ipcMain.handle('backend:chat-messages', async (event, chatId) => {
+    verifySender(event);
+    return backendRequest('GET', `/chats/${validChatId(chatId)}/messages?limit=500`);
+  });
+
+  ipcMain.handle('backend:chat-send', async (event, chatId, content) => {
+    verifySender(event);
+    if (typeof content !== 'string' || !content.trim() || content.length > 4000) {
+      throw new Error('Message must contain 1–4000 characters');
+    }
+    return backendRequest('POST', '/chat/send', {
+      chat_id: chatId == null ? null : validChatId(chatId),
+      content,
+    }, 240000);
   });
 
   ipcMain.handle('backend:stop', async event => {

@@ -15,4 +15,7 @@ contextBridge.exposeInMainWorld('nexusAPI', {
   installModel: (modelId, allowWarnings = false) => ipcRenderer.invoke('backend:install', modelId, allowWarnings),
   launchModel: (modelId, allowWarnings = false) => ipcRenderer.invoke('backend:launch', modelId, allowWarnings),
   stopModel: () => ipcRenderer.invoke('backend:stop'),
+  listChats: () => ipcRenderer.invoke('backend:chats'),
+  getChatMessages: (chatId) => ipcRenderer.invoke('backend:chat-messages', chatId),
+  sendMessage: (chatId, content) => ipcRenderer.invoke('backend:chat-send', chatId, content),
 });
