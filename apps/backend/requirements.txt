@@ -1,2 +1,4 @@
 huggingface_hub
 psutil # system information
+fastapi
+uvicorn

@@ -165,3 +165,20 @@
 .send-btn:hover {
   background: #67e8f9;
 }
+
+.nexus-topline, .nexus-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nexus-topline { justify-content: space-between; margin-bottom: 16px; }
+.nexus-model-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.nexus-model-row label { color: #94a3b8; font-size: 13px; }
+.nexus-model-row select { width: 100%; max-width: 480px; color: #e2e8f0; background: #111827; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.nexus-hardware { color: #94a3b8; font-size: 12px; margin-bottom: 14px; line-height: 1.6; }
+.nexus-actions { margin: 12px 0; }
+.nexus-btn { border: 1px solid transparent; border-radius: 9px; padding: 10px 14px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.nexus-btn.primary { background: #22d3ee; color: #0f172a; }
+.nexus-btn.secondary { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+.nexus-btn.danger { background: #44242b; color: #fecaca; border-color: #7f1d1d; }
+.nexus-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.nexus-runtime-status { background: #111827; padding: 10px 12px; border-radius: 9px; color: #cbd5e1; font-size: 13px; margin-top: 12px; overflow-wrap: anywhere; }
+.nexus-compatibility { color: #e2e8f0; font-size: 12px; line-height: 1.6; margin-top: 12px; }
+.nexus-compatibility p { color: #fbbf24; margin: 3px 0; }
+.nexus-error { color: #fca5a5; font-size: 13px; margin-top: 12px; overflow-wrap: anywhere; }
